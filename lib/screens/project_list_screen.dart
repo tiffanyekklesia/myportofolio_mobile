@@ -122,8 +122,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ProjectDetailScreen(project: project),
+                          builder: (_) => ProjectDetailScreen(project: project),
                         ),
                       );
                     },

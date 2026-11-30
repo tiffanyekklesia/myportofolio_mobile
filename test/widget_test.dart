@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:myportofolio_mobile/main.dart';
+import 'package:myportofolio_mobile/models/education.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 
@@ -18,7 +19,9 @@ void main() {
 
     for (final width in [320.0, 390.0]) {
       tester.view.physicalSize = Size(width, 844);
-      await tester.pumpWidget(MyApp(apiClient: _apiClient((_) async => _notFound)));
+      await tester.pumpWidget(
+        MyApp(apiClient: _apiClient((_) async => _notFound)),
+      );
 
       expect(tester.takeException(), isNull);
     }
@@ -27,7 +30,9 @@ void main() {
   testWidgets('shows portfolio information and action buttons', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(MyApp(apiClient: _apiClient((_) async => _notFound)));
+    await tester.pumpWidget(
+      MyApp(apiClient: _apiClient((_) async => _notFound)),
+    );
 
     expect(find.text('MyPortfolio'), findsOneWidget);
     expect(find.text('Welcome to MyPortfolio Mobile!'), findsOneWidget);
@@ -64,10 +69,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Project Details'), findsOneWidget);
-    expect(find.text('Description: A sample portfolio project.'), findsOneWidget);
+    expect(
+      find.text('Description: A sample portfolio project.'),
+      findsOneWidget,
+    );
     expect(find.text('Tech Stack: Flutter, Django'), findsOneWidget);
-    expect(find.text('Project URL: https://example.com/project'), findsOneWidget);
+    expect(
+      find.text('Project URL: https://example.com/project'),
+      findsOneWidget,
+    );
     expect(find.text('Project image is unavailable.'), findsNothing);
+  });
+
+  testWidgets('loads education publicly and opens the selected detail', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = _apiClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/v1/educations/');
+      expect(request.headers['authorization'], isNull);
+      return http.Response(
+        jsonEncode([_educationJson()]),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(MyApp(apiClient: apiClient));
+    await tester.tap(find.text('View Education'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Example University'), findsOneWidget);
+    await tester.tap(find.text('Example University'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Education Details'), findsOneWidget);
+    expect(find.text('ID: 5'), findsOneWidget);
+    expect(find.text('Degree: Bachelor'), findsOneWidget);
+    expect(find.text('Field of Study: Computing'), findsOneWidget);
+    expect(find.text('Start Date: 2022-09-01'), findsOneWidget);
+    expect(find.text('End Date: 2026-06-30'), findsOneWidget);
+    expect(find.text('Description: Undergraduate degree'), findsOneWidget);
   });
 
   testWidgets('education action card validates and shows a summary', (
@@ -78,8 +120,40 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MyApp(apiClient: _apiClient((_) async => _notFound)));
+    var educationPosted = false;
+    final apiClient = _apiClient((request) async {
+      if (request.url.path == '/api/v1/auth/token/') {
+        return http.Response(jsonEncode({'token': 'test-token'}), 200);
+      }
+      if (request.method == 'GET') {
+        return http.Response(jsonEncode([_educationJson()]), 200);
+      }
+
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/educations/');
+      expect(request.headers['authorization'], 'Token test-token');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['institution'], 'Example University');
+      expect(body['degree'], 'Bachelor');
+      expect(body['field_of_study'], 'Computing');
+      expect(body['start_date'], isNotEmpty);
+      expect(body['end_date'], isNotEmpty);
+      expect(body['description'], '');
+      expect(body.containsKey('id'), isFalse);
+      educationPosted = true;
+      return http.Response(jsonEncode({...body, 'id': 5}), 201);
+    });
+
+    await tester.pumpWidget(MyApp(apiClient: apiClient));
     await tester.tap(find.byKey(const Key('add-education-action')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Login'), findsWidgets);
+    await _enterText(tester, 'login-username-field', 'student');
+    await _enterText(tester, 'login-password-field', 'password');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
     await tester.pumpAndSettle();
 
     expect(find.text('Education Details'), findsOneWidget);
@@ -124,16 +198,60 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Education Summary'), findsOneWidget);
+    expect(educationPosted, isTrue);
+    expect(find.text('Education added successfully!'), findsOneWidget);
     expect(_summaryLine('Institution', 'Example University'), findsOneWidget);
     expect(_summaryLine('Degree', 'Bachelor'), findsOneWidget);
     expect(_summaryLine('Field of Study', 'Computing'), findsOneWidget);
 
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.text('View Education'));
     await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
+    expect(find.text('Education'), findsOneWidget);
+    expect(find.text('Example University'), findsOneWidget);
+  });
+
+  testWidgets('clears an expired education token and prompts for login', (
+    WidgetTester tester,
+  ) async {
+    var logoutRequested = false;
+    final apiClient = _apiClient((request) async {
+      if (request.url.path == '/api/v1/auth/token/') {
+        return http.Response(jsonEncode({'token': 'expired-token'}), 200);
+      }
+      if (request.url.path == '/api/v1/auth/logout/') {
+        logoutRequested = true;
+        return http.Response('Unauthorized', 401);
+      }
+      if (request.url.path == '/api/v1/educations/') {
+        return http.Response('Unauthorized', 401);
+      }
+      return _notFound;
+    });
+
+    await tester.pumpWidget(MyApp(apiClient: apiClient));
+    await tester.tap(find.byKey(const Key('add-education-action')));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to MyPortfolio Mobile!'), findsOneWidget);
+    await _enterText(tester, 'login-username-field', 'student');
+    await _enterText(tester, 'login-password-field', 'password');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
+    await tester.pumpAndSettle();
+
+    await _enterText(tester, 'institution-field', 'Example University');
+    await _enterText(tester, 'degree-field', 'Bachelor');
+    await _enterText(tester, 'field-of-study-field', 'Computing');
+    final today = DateTime.now().toIso8601String().split('T').first;
+    _setControllerText(tester, 'start-date-field', today);
+    _setControllerText(tester, 'end-date-field', today);
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(logoutRequested, isTrue);
+    expect(find.text('Login'), findsWidgets);
   });
 
   testWidgets('drawer login guard opens project form and Home returns', (
@@ -184,10 +302,7 @@ void main() {
       expect(request.method, 'POST');
       expect(request.url.path, '/api/v1/projects/');
       expect(request.headers['authorization'], 'Token test-token');
-      expect(
-        request.headers['content-type'],
-        contains('application/json'),
-      );
+      expect(request.headers['content-type'], contains('application/json'));
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       expect(body['title'], 'My Portfolio App');
       expect(body['description'], 'A portfolio app');
@@ -240,7 +355,11 @@ void main() {
     expect(postedProject, isFalse);
 
     await _enterText(tester, 'project-title-field', 'My Portfolio App');
-    await _enterText(tester, 'project-url-field', 'https://example.com/portfolio');
+    await _enterText(
+      tester,
+      'project-url-field',
+      'https://example.com/portfolio',
+    );
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save'));
@@ -252,7 +371,10 @@ void main() {
     expect(find.text('Title: My Portfolio App'), findsOneWidget);
     expect(find.text('Description: A portfolio app'), findsOneWidget);
     expect(find.text('Tech Stack: Flutter, Dart'), findsOneWidget);
-    expect(find.text('Project URL: https://example.com/portfolio'), findsOneWidget);
+    expect(
+      find.text('Project URL: https://example.com/portfolio'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
@@ -280,6 +402,26 @@ void main() {
       'project_image_url': '',
     });
   });
+
+  test(
+    'Education model maps DRF fields and excludes its server id from POST',
+    () {
+      final education = Education.fromJson(_educationJson());
+
+      expect(education.id, 5);
+      expect(education.institution, 'Example University');
+      expect(education.fieldOfStudy, 'Computing');
+      expect(education.description, 'Undergraduate degree');
+      expect(education.toJson(), {
+        'institution': 'Example University',
+        'degree': 'Bachelor',
+        'field_of_study': 'Computing',
+        'start_date': '2022-09-01',
+        'end_date': '2026-06-30',
+        'description': 'Undergraduate degree',
+      });
+    },
+  );
 }
 
 final http.Response _notFound = http.Response('Not found', 404);
@@ -298,6 +440,18 @@ Map<String, dynamic> _projectJson() {
     'description': 'A sample portfolio project.',
     'tech_stack': 'Flutter, Django',
     'project_url': 'https://example.com/project',
+  };
+}
+
+Map<String, dynamic> _educationJson() {
+  return {
+    'id': 5,
+    'institution': 'Example University',
+    'degree': 'Bachelor',
+    'field_of_study': 'Computing',
+    'start_date': '2022-09-01',
+    'end_date': '2026-06-30',
+    'description': 'Undergraduate degree',
   };
 }
 

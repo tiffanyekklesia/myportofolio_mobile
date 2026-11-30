@@ -9,7 +9,8 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  MyApp({super.key, ApiClient? apiClient}) : apiClient = apiClient ?? ApiClient();
+  MyApp({super.key, ApiClient? apiClient})
+    : apiClient = apiClient ?? ApiClient();
 
   final ApiClient apiClient;
 
@@ -18,9 +19,7 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<ApiClient>.value(value: apiClient),
-        ChangeNotifierProvider<AuthState>(
-          create: (_) => AuthState(apiClient),
-        ),
+        ChangeNotifierProvider<AuthState>(create: (_) => AuthState(apiClient)),
       ],
       child: MaterialApp(
         title: 'MyPortfolio',

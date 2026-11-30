@@ -32,9 +32,8 @@ class _LoginScreenState extends State<LoginScreen> {
         final message = error.statusCode == null
             ? 'Could not connect to the API server. Check the API URL.'
             : 'Login failed (HTTP ${error.statusCode}). Check your credentials.';
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) {

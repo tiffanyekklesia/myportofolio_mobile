@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/education_form_page.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/home_page.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form_page.dart';
@@ -20,6 +21,7 @@ class PortfolioDrawer extends StatelessWidget {
     final menuItems = [
       const _DrawerItem('Home', Icons.home, 'home'),
       const _DrawerItem('View Projects', Icons.folder, 'projects'),
+      const _DrawerItem('View Education', Icons.school, 'education'),
       const _DrawerItem('Add Project', Icons.add_circle, 'add_project'),
       const _DrawerItem('Add Education', Icons.school, 'add_education'),
       if (isLoggedIn)
@@ -74,26 +76,30 @@ class PortfolioDrawer extends StatelessWidget {
   }
 
   Future<void> _selectItem(BuildContext context, _DrawerItem item) async {
-    Navigator.pop(context);
+    final navigator = Navigator.of(context);
 
     if (item.route == 'home') {
+      navigator.pop();
       if (currentPage == 'home') return;
-      await Navigator.of(context).pushReplacement<void, void>(
+      await navigator.pushReplacement<void, void>(
         MaterialPageRoute<void>(builder: (_) => const MyHomePage()),
       );
       return;
     }
 
     if (item.route == 'login') {
-      await Navigator.of(context).push<void>(
+      navigator.pop();
+      await navigator.push<void>(
         MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       );
       return;
     }
 
     if (item.route == 'logout') {
+      final authState = context.read<AuthState>();
+      navigator.pop();
       try {
-        await context.read<AuthState>().logout();
+        await authState.logout();
         if (context.mounted) _showMessage(context, 'Logged out.');
       } on ApiException catch (error) {
         if (!context.mounted) return;
@@ -107,21 +113,33 @@ class PortfolioDrawer extends StatelessWidget {
 
     if (item.route == 'add_project') {
       if (!await ensureLoggedIn(context) || !context.mounted) return;
-      await Navigator.of(context).push<void>(
+      navigator.pop();
+      await navigator.push<void>(
         MaterialPageRoute<void>(builder: (_) => const ProjectFormPage()),
       );
       return;
     }
 
     if (item.route == 'projects') {
-      await Navigator.of(context).push<void>(
+      navigator.pop();
+      await navigator.push<void>(
         MaterialPageRoute<void>(builder: (_) => const ProjectListScreen()),
       );
       return;
     }
 
+    if (item.route == 'education') {
+      navigator.pop();
+      await navigator.push<void>(
+        MaterialPageRoute<void>(builder: (_) => const EducationListScreen()),
+      );
+      return;
+    }
+
     if (item.route == 'add_education') {
-      await Navigator.of(context).push<void>(
+      if (!await ensureLoggedIn(context) || !context.mounted) return;
+      navigator.pop();
+      await navigator.push<void>(
         MaterialPageRoute<void>(builder: (_) => const EducationFormPage()),
       );
     }

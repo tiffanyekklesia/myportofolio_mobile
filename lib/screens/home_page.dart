@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/education_form_page.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/project_card.dart';
 import 'package:myportofolio_mobile/widgets/portfolio_action_card.dart';
 import 'package:myportofolio_mobile/widgets/portfolio_drawer.dart';
@@ -13,6 +14,7 @@ class MyHomePage extends StatelessWidget {
 
   static const List<ItemHomepage> items = [
     ItemHomepage('View Projects', Icons.folder),
+    ItemHomepage('View Education', Icons.school),
     ItemHomepage('Add Project', Icons.add_circle),
     ItemHomepage('Add Education', Icons.school),
     ItemHomepage('Logout', Icons.logout),
@@ -61,7 +63,8 @@ class MyHomePage extends StatelessWidget {
               key: const Key('add-education-action'),
               title: 'Add Education',
               icon: Icons.school,
-              onTap: () {
+              onTap: () async {
+                if (!await ensureLoggedIn(context) || !context.mounted) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(

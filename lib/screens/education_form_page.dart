@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/portfolio_drawer.dart';
+import 'package:provider/provider.dart';
 
 class EducationFormPage extends StatefulWidget {
   const EducationFormPage({super.key});
@@ -18,6 +24,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
   final TextEditingController _startDateController = TextEditingController();
   final TextEditingController _endDateController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
+  bool _isSubmitting = false;
 
   Future<void> _pickDate(TextEditingController controller) async {
     final pickedDate = await showDatePicker(
@@ -32,47 +39,129 @@ class _EducationFormPageState extends State<EducationFormPage> {
     }
   }
 
-  void _submitForm() {
-    if (_formKey.currentState!.validate()) {
-      final institution = _institutionController.text.trim();
-      final degree = _degreeController.text.trim();
-      final field = _fieldController.text.trim();
-      final startDate = _startDateController.text.trim();
-      final endDate = _endDateController.text.trim();
-      final description = _descriptionController.text.trim();
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 
-      showDialog(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text('Education Summary'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _summaryRow('Institution', institution),
-                  _summaryRow('Degree', degree),
-                  _summaryRow('Field of Study', field),
-                  _summaryRow('Start Date', startDate),
-                  _summaryRow('End Date', endDate),
-                  _summaryRow(
-                    'Description',
-                    description.isEmpty ? '—' : description,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
+  Future<void> _submitForm() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final loggedIn = await ensureLoggedIn(context);
+    if (!loggedIn || !mounted) return;
+
+    final authState = context.read<AuthState>();
+    final token = authState.token;
+    if (token == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final education = Education(
+        institution: _institutionController.text.trim(),
+        degree: _degreeController.text.trim(),
+        fieldOfStudy: _fieldController.text.trim(),
+        startDate: _startDateController.text.trim(),
+        endDate: _endDateController.text.trim(),
+        description: _descriptionController.text.trim(),
       );
+      final createdEducation = await context.read<ApiClient>().createEducation(
+        education,
+        token: token,
+      );
+      if (!mounted) return;
+
+      final viewList = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Education added successfully!'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _summaryRow('Institution', createdEducation.institution),
+                _summaryRow('Degree', createdEducation.degree),
+                _summaryRow('Field of Study', createdEducation.fieldOfStudy),
+                _summaryRow('Start Date', createdEducation.startDate),
+                _summaryRow('End Date', createdEducation.endDate),
+                _summaryRow(
+                  'Description',
+                  createdEducation.description.isEmpty
+                      ? '—'
+                      : createdEducation.description,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Close'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('View Education'),
+            ),
+          ],
+        ),
+      );
+
+      if (!mounted) return;
+      _resetForm();
+      if (viewList == true) {
+        await Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute<void>(builder: (_) => const EducationListScreen()),
+        );
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 401) {
+        await _handleExpiredSession(authState);
+      } else if (error.statusCode == null) {
+        _showError('Could not connect to the API server. Check the API URL.');
+      } else {
+        _showError('Could not save education (HTTP ${error.statusCode}).');
+      }
+    } on FormatException {
+      if (mounted) {
+        _showError('The API returned an invalid education response.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
+  }
+
+  Future<void> _handleExpiredSession(AuthState authState) async {
+    String? logoutFailure;
+    try {
+      await authState.logout();
+    } on ApiException catch (error) {
+      logoutFailure = error.statusCode == null
+          ? ' The server could not revoke the expired token.'
+          : ' Token revocation failed (HTTP ${error.statusCode}).';
+    }
+
+    if (!mounted) return;
+    _showError('Session expired. Please log in again.$logoutFailure');
+    await ensureLoggedIn(context);
+  }
+
+  void _resetForm() {
+    _formKey.currentState!.reset();
+    _institutionController.clear();
+    _degreeController.clear();
+    _fieldController.clear();
+    _startDateController.clear();
+    _endDateController.clear();
+    _descriptionController.clear();
   }
 
   Widget _summaryRow(String label, String value) {
@@ -238,9 +327,11 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
-                    onPressed: _submitForm,
+                    onPressed: _isSubmitting ? null : _submitForm,
                     icon: const Icon(Icons.save),
-                    label: const Text('Save'),
+                    label: _isSubmitting
+                        ? const Text('Saving...')
+                        : const Text('Save'),
                   ),
                 ],
               ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/education_form_page.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form_page.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
@@ -53,9 +54,14 @@ class ItemCard extends StatelessWidget {
   Future<void> _handleTap(BuildContext context) async {
     if (item.name == 'View Projects') {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => const ProjectListScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const ProjectListScreen()),
+      );
+      return;
+    }
+
+    if (item.name == 'View Education') {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const EducationListScreen()),
       );
       return;
     }
@@ -69,6 +75,7 @@ class ItemCard extends StatelessWidget {
     }
 
     if (item.name == 'Add Education') {
+      if (!await ensureLoggedIn(context) || !context.mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => const EducationFormPage()),
       );
